@@ -2,7 +2,7 @@
 (function () {
   /* ========== 定数 ========== */
   const KEY = 'nagi-techo.v1';
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const CATS = ['s', 'm', 'e', 't', 'a'];
   const CNAME = { s: '睡眠', m: '服薬', e: '食事', t: '移動', a: '活動' };
   const EMOJI = ['😭', '😢', '😞', '😕', '😐', '🙂', '😊', '😄', '😆', '🤩'];
@@ -34,7 +34,7 @@
 
   /* ========== データ ========== */
   function defaults() {
-    return { version: 1, moods: [], cells: {}, days: {}, settings: { theme: 'auto', lastBackup: null } };
+    return { version: 1, moods: [], cells: {}, days: {}, settings: { theme: 'auto', lastBackup: null, catOrder: CATS.slice() } };
   }
   function normalize(o) {
     const d = defaults();
@@ -64,6 +64,8 @@
     if (o.settings && typeof o.settings === 'object') {
       if (['auto', 'light', 'dark'].includes(o.settings.theme)) d.settings.theme = o.settings.theme;
       if (typeof o.settings.lastBackup === 'string') d.settings.lastBackup = o.settings.lastBackup;
+      const co = o.settings.catOrder;
+      if (Array.isArray(co) && co.length === CATS.length && CATS.every((k) => co.indexOf(k) >= 0)) d.settings.catOrder = co.slice();
     }
     return d;
   }
@@ -79,6 +81,7 @@
     catch (e) { toast('保存できませんでした(容量不足の可能性があります)'); }
   }
 
+  const order = () => S.settings.catOrder || CATS;
   const cellsOf = (ds) => S.cells[ds] || EMPTY;
   function setCells(ds, str) { if (str === EMPTY) delete S.cells[ds]; else S.cells[ds] = str; }
   function paint(ds, s, e, c) {
@@ -290,7 +293,7 @@
     let has = !!sel.orig;
     for (let i = sel.s; i < sel.e && !has; i++) if (c[i] !== '.') has = true;
     return '<div class="dockbox"><div class="dk-h"><span>' + slotTime(sel.s) + ' – ' + (sel.e === 48 ? '24:00' : slotTime(sel.e)) + ' (' + ((sel.e - sel.s) / 2) + '時間)</span><button data-a="selcancel" aria-label="選択を解除">×</button></div>' +
-      '<div class="pl">' + CATS.map((k) => '<button class="pc' + (sel.cat === k ? ' on' : '') + '" data-a="selcat" data-k="' + k + '"><i style="background:var(--c-' + k + ')"></i>' + CNAME[k] + '</button>').join('') + '</div>' +
+      '<div class="pl">' + order().map((k) => '<button class="pc' + (sel.cat === k ? ' on' : '') + '" data-a="selcat" data-k="' + k + '"><i style="background:var(--c-' + k + ')"></i>' + CNAME[k] + '</button>').join('') + '</div>' +
       '<div class="tm"><span>開始</span><span class="st"><button data-a="sstep" data-w="s" data-d="-1" aria-label="開始を30分前に">−</button><b>' + slotTime(sel.s) + '</b><button data-a="sstep" data-w="s" data-d="1" aria-label="開始を30分後に">+</button></span></div>' +
       '<div class="tm"><span>終了</span><span class="st"><button data-a="sstep" data-w="e" data-d="-1" aria-label="終了を30分前に">−</button><b>' + (sel.e === 48 ? '24:00' : slotTime(sel.e)) + '</b><button data-a="sstep" data-w="e" data-d="1" aria-label="終了を30分後に">+</button></span></div>' +
       '<div class="db"><button class="big" data-a="selapply">' + (sel.orig ? '変更する' : '追加する') + '</button>' + (has ? '<button class="ghost danger" data-a="seldel">' + (sel.orig ? 'このブロックを削除' : 'この範囲を消去') + '</button>' : '') + '</div></div>';
@@ -352,7 +355,8 @@
     const recorded = days.filter((d) => cellsOf(d) !== EMPTY);
     const catAvg = (k) => (recorded.length ? sum(recorded.map((d) => cellsOf(d).split(k).length - 1)) / 2 / recorded.length : null);
     const sleepAvg = mean(nn(sleeps));
-    const bars = [['睡眠', 's', sleepAvg], ['活動', 'a', catAvg('a')], ['食事', 'e', catAvg('e')], ['移動', 't', catAvg('t')]];
+    const barVal = { s: sleepAvg, a: catAvg('a'), e: catAvg('e'), t: catAvg('t') };
+    const bars = order().filter((k) => k !== 'm').map((k) => [CNAME[k], k, barVal[k]]);
     const medCount = sum(days.map((d) => (cellsOf(d).match(/m+/g) || []).length));
     const dl = days.map((d, i) => (isWeek ? WD[parse(d).getDay()] : ((i + 1) === 1 || (i + 1) % 5 === 0 ? String(i + 1) : '')));
     const stepsMax = Math.max(4000, Math.ceil(Math.max(0, ...nn(steps)) / 4000) * 4000);
@@ -380,6 +384,8 @@
     return '<h1 class="ptitle">設定</h1>' +
       '<div class="setl">表示</div><div class="setc"><div class="seg">' + [['auto', '自動'], ['light', 'ライト'], ['dark', 'ダーク']].map((x) => '<button class="' + (th === x[0] ? 'on' : '') + '" data-a="theme" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div></div>' +
       '<div class="setf">「自動」は、端末の設定に合わせて切り替わります。</div>' +
+      '<div class="setl">活動の項目の並び順</div><div class="setc">' + order().map((k, i, l) => '<div class="rw"><span><i class="od" style="background:var(--c-' + k + ')"></i>' + CNAME[k] + '</span><span class="ob"><button data-a="catmove" data-k="' + k + '" data-d="-1" aria-label="' + CNAME[k] + 'を上へ"' + (i === 0 ? ' disabled' : '') + '>▲</button><button data-a="catmove" data-k="' + k + '" data-d="1" aria-label="' + CNAME[k] + 'を下へ"' + (i === l.length - 1 ? ' disabled' : '') + '>▼</button></span></div>').join('') + '</div>' +
+      '<div class="setf">1日表示の選択欄、集計の内訳、PDFの凡例の並びが変わります。</div>' +
       '<div class="setl">バックアップ</div><div class="setc">' +
       '<button class="rw" data-a="export"><span>データを書き出す (JSON)</span><span class="v">↓</span></button>' +
       '<button class="rw" data-a="import"><span>データを読み込む</span><span class="v">↑</span></button>' +
@@ -517,7 +523,7 @@
     // 凡例
     const ly = y0 + 14 * rh + 5;
     let lx = X.grid;
-    CATS.forEach((k) => {
+    order().forEach((k) => {
       pat(lx, ly - 1.8, 5, 3.6, k);
       text(CNAME[k], lx + 6.2, ly, 2.7);
       lx += 22;
@@ -650,6 +656,13 @@
       case 'pdfstep': pdfStart = ymd(addDays(parse(pdfStart), Number(el.dataset.d))); pdfBlob = null; pdfSheet(); break;
       case 'pdfmake': pdfMake(); break;
       case 'pdfsave': pdfSave(); break;
+      case 'catmove': {
+        const o = order().slice(), i = o.indexOf(el.dataset.k), j = i + Number(el.dataset.d);
+        if (i < 0 || j < 0 || j >= o.length) break;
+        const t = o[i]; o[i] = o[j]; o[j] = t;
+        S.settings.catOrder = o; save(); render();
+        break;
+      }
       case 'theme': S.settings.theme = el.dataset.v; save(); applyTheme(); render(); break;
       case 'export': exportData(); break;
       case 'import': $('#fileIn').value = ''; $('#fileIn').click(); break;
@@ -680,6 +693,27 @@
       setDay(ui.day, { comment: [...t.value].slice(0, 25).join('') });
     } else if (t.id === 'fileIn') importData(t.files && t.files[0]);
   });
+  // 活動表の週・1日表示で、横にスワイプして前後へ移動する
+  let sw = null;
+  document.addEventListener('touchstart', (ev) => {
+    sw = null;
+    if (ev.touches.length !== 1 || ui.tab !== 'act' || (ui.act !== 'week' && ui.act !== 'day')) return;
+    if ($('#sheetRoot').innerHTML !== '' || ev.target.closest('input, textarea, select')) return;
+    if (!ev.target.closest('#view')) return;
+    sw = { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchend', (ev) => {
+    const g = sw; sw = null;
+    if (!g || !ev.changedTouches.length || ui.tab !== 'act' || $('#sheetRoot').innerHTML !== '') return;
+    const dx = ev.changedTouches[0].clientX - g.x, dy = ev.changedTouches[0].clientY - g.y;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.6 || Date.now() - g.t > 900) return;
+    const n = dx < 0 ? 1 : -1;
+    if (ui.act === 'day') ui.day = ymd(addDays(parse(ui.day), n));
+    else if (ui.act === 'week') ui.weekStart = addDays(ui.weekStart, 7 * n);
+    else return;
+    ui.sel = null; render(true);
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { sw = null; }, { passive: true });
   setInterval(() => {
     if (ui.tab === 'input' && !ui.inT) {
       const p = $('#pillT'), inp = $('#inT');

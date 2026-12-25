@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = 'nagi-techo-v1.0.0';
+const VERSION = 'nagi-techo-v1.1.0';
 const FILES = [
   './',
   'index.html',
